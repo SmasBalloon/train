@@ -453,6 +453,9 @@ impl GameData {
         if self.balance.prestige_points == 0 {
             bail!("balance : prestige_points doit être au moins 1");
         }
+        if self.balance.prestige_goal_points == 0 {
+            bail!("balance : prestige_goal_points doit être au moins 1");
+        }
         Ok(())
     }
 

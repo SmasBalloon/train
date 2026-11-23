@@ -105,22 +105,26 @@ jusqu'à la prochaine action.
 
 ### Équipages
 
-Un train **ne part jamais sans conducteur**, et n'en a **jamais plus d'un**.
-Ouvre les équipages (`s`) et embauche un conducteur dans l'onglet Recrutement :
-il prend aussitôt un train qui n'en a pas (le train sélectionné d'abord), ou
-attend en réserve si tous sont pourvus. Les trains neufs reçoivent les
-conducteurs en réserve. La prime du tout premier conducteur est offerte, pour
-pouvoir démarrer. Si aucun candidat ne convient, `r` en fait venir de nouveaux
-aussitôt contre 20 % de la trésorerie, et relance le compte à rebours.
+Un train **ne part jamais sans conducteur**, et n'a **jamais plus d'un**
+conducteur ni plus d'un contrôleur.
+Ouvre les équipages (`s`) et embauche dans l'onglet Recrutement : conducteur
+comme contrôleur, la recrue prend aussitôt un train qui n'a personne à ce
+poste (le train sélectionné d'abord), ou attend en réserve si tous sont
+pourvus. Les trains neufs reçoivent les conducteurs et les contrôleurs de la
+réserve, et l'équipage d'un train revendu reprend un poste vide ailleurs. La
+prime du tout premier conducteur est offerte, pour pouvoir démarrer. Si aucun
+candidat ne convient, `r` en fait venir de nouveaux aussitôt contre 20 % de la
+trésorerie, et relance le compte à rebours.
 
-Pour changer de conducteur, sélectionne le train, puis Entrée sur un employé
-dans l'onglet Employés : le titulaire retourne en réserve. Entrée une seconde
-fois renvoie le conducteur en réserve.
+Pour changer d'équipier, sélectionne le train, puis Entrée sur un employé
+dans l'onglet Employés : le titulaire du poste retourne en réserve. Entrée une
+seconde fois renvoie l'équipier en réserve.
 
 - **Conducteur** : conduite (accélération et freinage), économie (consommation),
   douceur (usure de la voie).
-- **Contrôleur** (facultatif) : accueil (confort), contrôle (recettes),
-  embarquement (vitesse de montée des voyageurs).
+- **Contrôleur** (facultatif, mais un train sans contrôleur désigné roule sans
+  bonus) : accueil (confort), contrôle (recettes), embarquement (vitesse de
+  montée des voyageurs).
 
 Les compétences, notées sur cinq étoiles, progressent avec les kilomètres
 parcourus. Un équipier mieux noté demande un meilleur salaire, payé même en
@@ -150,13 +154,38 @@ laisse son train à quai.
   moins la reprise de l'ancienne. Si le train roule, le remplacement se fait à
   son arrivée (payé à la commande, remboursé en cas d'annulation).
 
+### Nationalisation et prestige
+
+La fenêtre Compagnie (`o`) propose de **nationaliser** : l'État rachète le
+réseau, la partie repart de 1825, et les points de prestige comme les bonus
+permanents restent pour toujours.
+
+La nationalisation n'est possible qu'une fois **tout l'arbre de recherche
+terminé** — c'est le seul objectif obligatoire, et il vaut 1 point. Quatre
+autres objectifs vérifient que la partie a été menée au bout et ajoutent
+chacun 1 point, à condition d'être atteints **au moment** de la
+nationalisation :
+
+| Objectif                           | Condition                                                             |
+| ---------------------------------- | --------------------------------------------------------------------- |
+| Arbre de recherche terminé         | toutes les recherches (**obligatoire**)                               |
+| Réseau entièrement amélioré        | chaque amélioration posée sur toutes les lignes construites           |
+| Concessions dans tous les pays     | une concession dans chacun des pays de la carte                       |
+| Tous les services engagés          | tout le personnel d'automatisation au service de la compagnie         |
+| Collection complète de machines    | chaque modèle du catalogue a figuré au moins une fois dans la flotte  |
+
+La fenêtre liste l'avancement de chaque objectif (`✓` ou le compte en cours) et
+le total gagné sur le maximum possible ; la confirmation rappelle les points
+qui seraient laissés derrière. Nationaliser trop tôt ne fait perdre que les
+points des objectifs non atteints : la porte reste ouverte pour les aller
+chercher d'abord.
+
 ### Et aussi
 
 Recherche, époques historiques, concessions dans plusieurs pays (écartements
 différents), améliorations de voie, marché des combustibles, catégories de
-voyageurs et satisfaction, événements historiques à trancher, services
-d'automatisation, et nationalisation pour gagner des points de prestige
-permanents.
+voyageurs et satisfaction, événements historiques à trancher et services
+d'automatisation.
 
 ## Sauvegarde et mods
 

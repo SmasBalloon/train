@@ -10,6 +10,83 @@ use crate::data::{
 use super::tick::{plan_trip, station_capacity, water_wait_s};
 use super::world::{ActiveResearch, TrainOrder, TrainState, World};
 
+/// Objectif de fin de partie. Chacun vérifie qu'un pan du jeu a été mené à
+/// son terme et rapporte des points de prestige à la nationalisation. Seul
+/// l'arbre de recherche est obligatoire : sans lui, pas de nationalisation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrestigeGoal {
+    /// Toutes les recherches de l'arbre sont terminées.
+    Research,
+    /// Toutes les améliorations du catalogue sont posées sur tout le réseau.
+    Upgrades,
+    /// La compagnie détient une concession dans chaque pays.
+    Concessions,
+    /// Tous les services d'automatisation sont engagés.
+    Services,
+    /// Chaque modèle de locomotive a figuré au moins une fois dans la flotte.
+    Locomotives,
+}
+
+impl PrestigeGoal {
+    pub const ALL: [PrestigeGoal; 5] = [
+        PrestigeGoal::Research,
+        PrestigeGoal::Upgrades,
+        PrestigeGoal::Concessions,
+        PrestigeGoal::Services,
+        PrestigeGoal::Locomotives,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            PrestigeGoal::Research => "Arbre de recherche terminé",
+            PrestigeGoal::Upgrades => "Réseau entièrement amélioré",
+            PrestigeGoal::Concessions => "Concessions dans tous les pays",
+            PrestigeGoal::Services => "Tous les services engagés",
+            PrestigeGoal::Locomotives => "Collection complète de machines",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            PrestigeGoal::Research => {
+                "Plus rien à découvrir : c'est ce qui ouvre la nationalisation."
+            }
+            PrestigeGoal::Upgrades => {
+                "Rails en acier, voie lourde, caténaire, ligne nouvelle : chaque amélioration posée sur toutes les lignes construites."
+            }
+            PrestigeGoal::Concessions => "Une concession obtenue dans chacun des pays de la carte.",
+            PrestigeGoal::Services => {
+                "Brigades de la voie, approvisionnement, horaires : tout le personnel d'automatisation au service de la compagnie."
+            }
+            PrestigeGoal::Locomotives => {
+                "Chaque modèle du catalogue a roulé sous tes couleurs, ne serait-ce qu'un instant."
+            }
+        }
+    }
+
+    /// Objectif sans lequel la nationalisation est impossible.
+    pub fn required(self) -> bool {
+        matches!(self, PrestigeGoal::Research)
+    }
+}
+
+/// Avancement d'un objectif de fin de partie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GoalProgress {
+    pub goal: PrestigeGoal,
+    /// Éléments acquis sur `total`.
+    pub done: usize,
+    pub total: usize,
+    /// Points de prestige rapportés une fois l'objectif atteint.
+    pub points: u32,
+}
+
+impl GoalProgress {
+    pub fn complete(&self) -> bool {
+        self.total > 0 && self.done >= self.total
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ActionError {
     UnknownLocomotive,
@@ -509,6 +586,8 @@ impl World {
         let refund = self.resale_value(data, train_id).unwrap_or(0.0);
         let train = self.trains.remove(index);
         self.sync_crew();
+        // L'équipage libéré reprend un poste vide sur un autre train.
+        self.staff_all_trains();
         if let Some(station) = data
             .line(&train.line)
             .and_then(|line| self.stations.get_mut(train.dir.origin(line)))
@@ -857,23 +936,100 @@ impl World {
         (done, data.research.len())
     }
 
-    /// Points de prestige que rapporterait la nationalisation de la compagnie :
-    /// rien tant que l'arbre de recherche n'est pas terminé, puis un nombre fixe.
-    pub fn prestige_gain(&self, data: &GameData) -> u32 {
+    /// Avancement de chaque objectif de fin de partie, dans l'ordre de
+    /// `PrestigeGoal::ALL`.
+    pub fn prestige_goals(&self, data: &GameData) -> Vec<GoalProgress> {
+        PrestigeGoal::ALL
+            .iter()
+            .map(|&goal| self.goal_progress(data, goal))
+            .collect()
+    }
+
+    /// Où en est un objectif de fin de partie, et ce qu'il rapporte.
+    pub fn goal_progress(&self, data: &GameData, goal: PrestigeGoal) -> GoalProgress {
+        let b = &data.balance;
+        let (done, total) = match goal {
+            PrestigeGoal::Research => self.research_progress(data),
+            PrestigeGoal::Upgrades => {
+                // Sans une seule ligne construite, rien n'est « posé partout ».
+                let built = self.lines.values().any(|l| l.built);
+                let done = if built {
+                    data.upgrades
+                        .iter()
+                        .filter(|u| self.lines_missing(data, &u.id).next().is_none())
+                        .count()
+                } else {
+                    0
+                };
+                (done, data.upgrades.len())
+            }
+            PrestigeGoal::Concessions => (
+                data.countries
+                    .iter()
+                    .filter(|c| self.has_concession(&c.id))
+                    .count(),
+                data.countries.len(),
+            ),
+            PrestigeGoal::Services => (
+                data.staff
+                    .iter()
+                    .filter(|s| self.staff.contains(&s.id))
+                    .count(),
+                data.staff.len(),
+            ),
+            PrestigeGoal::Locomotives => (
+                data.locomotives
+                    .iter()
+                    .filter(|l| self.locos_owned.contains(&l.id))
+                    .count(),
+                data.locomotives.len(),
+            ),
+        };
+        GoalProgress {
+            goal,
+            done,
+            total,
+            points: match goal {
+                PrestigeGoal::Research => b.prestige_points,
+                _ => b.prestige_goal_points,
+            },
+        }
+    }
+
+    /// Vrai quand la compagnie peut être nationalisée : l'arbre de recherche
+    /// est terminé. Les autres objectifs ne font qu'ajouter des points.
+    pub fn prestige_ready(&self, data: &GameData) -> bool {
         let (done, total) = self.research_progress(data);
-        if done < total {
+        done >= total && total > 0
+    }
+
+    /// Points de prestige que rapporterait la nationalisation de la compagnie :
+    /// rien tant que l'arbre de recherche n'est pas terminé, puis la somme des
+    /// objectifs atteints.
+    pub fn prestige_gain(&self, data: &GameData) -> u32 {
+        if !self.prestige_ready(data) {
             return 0;
         }
-        data.balance.prestige_points
+        self.prestige_goals(data)
+            .iter()
+            .filter(|g| g.complete())
+            .map(|g| g.points)
+            .sum()
+    }
+
+    /// Points que rapporterait une partie menée jusqu'au bout : tous les
+    /// objectifs atteints.
+    pub fn prestige_max(&self, data: &GameData) -> u32 {
+        self.prestige_goals(data).iter().map(|g| g.points).sum()
     }
 
     /// Nationalise la compagnie : la partie repart de zéro, les points et les
     /// bonus permanents restent. Renvoie les points gagnés.
     pub fn nationalise(&mut self, data: &GameData) -> Result<u32, ActionError> {
-        let gain = self.prestige_gain(data);
-        if gain == 0 {
+        if !self.prestige_ready(data) {
             return Err(ActionError::PrestigeNotReady);
         }
+        let gain = self.prestige_gain(data);
         let mut prestige = std::mem::take(&mut self.prestige);
         prestige.points += gain;
         prestige.earned += gain;
@@ -1901,6 +2057,87 @@ mod tests {
                 Err(ActionError::CompanyFounded)
             );
         }
+    }
+
+    #[test]
+    fn every_finished_goal_adds_a_prestige_point() {
+        let (mut world, data) = setup();
+        // Rien n'est fini : aucun objectif, et la nationalisation est fermée.
+        assert!(!world.prestige_ready(&data));
+        assert_eq!(world.prestige_gain(&data), 0);
+        assert_eq!(world.prestige_max(&data), 5);
+        assert!(world.prestige_goals(&data).iter().all(|g| !g.complete()));
+        assert_eq!(world.nationalise(&data), Err(ActionError::PrestigeNotReady));
+
+        // L'arbre de recherche terminé ouvre la porte et vaut le premier point.
+        let ids: Vec<String> = data.research.iter().map(|r| r.id.clone()).collect();
+        world.research_done.extend(ids);
+        assert!(world.prestige_ready(&data));
+        assert_eq!(world.prestige_gain(&data), 1);
+        let goal = |w: &World, g: PrestigeGoal| w.goal_progress(&data, g);
+        assert!(goal(&world, PrestigeGoal::Research).complete());
+        assert!(PrestigeGoal::Research.required());
+        assert!(!PrestigeGoal::Upgrades.required());
+
+        // Le réseau entièrement amélioré : un point de plus.
+        world.money = 1e12;
+        world.era = "future".into();
+        assert!(!goal(&world, PrestigeGoal::Upgrades).complete());
+        let (bought, _) = world.buy_all_upgrades(&data);
+        assert_eq!(bought.len(), data.upgrades.len());
+        assert!(goal(&world, PrestigeGoal::Upgrades).complete());
+        assert_eq!(world.prestige_gain(&data), 2);
+
+        // Les concessions de tous les pays, puis tous les services.
+        for country in &data.countries {
+            let _ = world.buy_concession(&data, &country.id);
+        }
+        assert!(goal(&world, PrestigeGoal::Concessions).complete());
+        for staff in &data.staff {
+            world.hire(&data, &staff.id).unwrap();
+        }
+        assert!(goal(&world, PrestigeGoal::Services).complete());
+        assert_eq!(world.prestige_gain(&data), 4);
+
+        // La collection : chaque modèle doit avoir roulé au moins une fois,
+        // même revendu depuis.
+        let missing = goal(&world, PrestigeGoal::Locomotives);
+        assert!(!missing.complete() && missing.done >= 1);
+        for loco in &data.locomotives {
+            world.locos_owned.insert(loco.id.clone());
+        }
+        assert!(goal(&world, PrestigeGoal::Locomotives).complete());
+        assert_eq!(world.prestige_gain(&data), 5);
+
+        // Nationalisation : les cinq points sont encaissés, la collection repart de zéro.
+        assert_eq!(world.nationalise(&data), Ok(5));
+        assert_eq!(
+            (
+                world.prestige.points,
+                world.prestige.earned,
+                world.prestige.resets
+            ),
+            (5, 5, 1)
+        );
+        assert_eq!(world.prestige_gain(&data), 0);
+        assert_eq!(
+            world.locos_owned.iter().collect::<Vec<_>>(),
+            [&data.balance.start_locomotive]
+        );
+    }
+
+    #[test]
+    fn buying_a_locomotive_records_it_in_the_collection() {
+        let (mut world, data) = setup();
+        assert!(world.locos_owned.contains(&data.balance.start_locomotive));
+        world.money = 1e9;
+        world.era = "steam".into();
+        world.research_done.insert("multitubular_boiler".into());
+        let id = world.buy_locomotive(&data, "rocket", LINE).unwrap();
+        assert!(world.locos_owned.contains("rocket"));
+        // Revendre ne retire rien : la machine a bien figuré dans la flotte.
+        world.sell_train(&data, id).unwrap();
+        assert!(world.locos_owned.contains("rocket"));
     }
 
     #[test]

@@ -563,17 +563,25 @@ impl World {
         self.hire_crew_for(data, index, None)
     }
 
-    /// Premier train sans conducteur affecté, `prefer` d'abord s'il en manque.
-    pub fn driverless_train(&self, prefer: Option<u32>) -> Option<u32> {
-        let free = |id: u32| self.crew_on(id, CrewRole::Driver).is_none();
+    /// Premier train sans équipier de ce métier, `prefer` d'abord s'il en manque.
+    pub fn understaffed_train(&self, role: CrewRole, prefer: Option<u32>) -> Option<u32> {
+        if role == CrewRole::Engineer {
+            return None;
+        }
+        let free = |id: u32| self.crew_on(id, role).is_none();
         prefer
             .filter(|id| self.train(*id).is_some() && free(*id))
             .or_else(|| self.trains.iter().map(|t| t.id).find(|id| free(*id)))
     }
 
-    /// Embauche le candidat de rang `index`. Un conducteur prend aussitôt un
-    /// train qui n'en a pas (`prefer` d'abord) ; s'il n'y en a aucun, il attend
-    /// en réserve. Renvoie son identifiant.
+    /// Premier train sans conducteur affecté, `prefer` d'abord s'il en manque.
+    pub fn driverless_train(&self, prefer: Option<u32>) -> Option<u32> {
+        self.understaffed_train(CrewRole::Driver, prefer)
+    }
+
+    /// Embauche le candidat de rang `index`. Un conducteur, comme un
+    /// contrôleur, prend aussitôt un train qui n'en a pas (`prefer` d'abord) ;
+    /// s'il n'y en a aucun, il attend en réserve. Renvoie son identifiant.
     pub fn hire_crew_for(
         &mut self,
         data: &GameData,
@@ -599,32 +607,50 @@ impl World {
         }
         self.next_crew_id += 1;
         member.id = self.next_crew_id;
-        let is_driver = member.role == CrewRole::Driver;
+        let role = member.role;
         self.crew.push(member);
         let id = self.next_crew_id;
-        if is_driver && let Some(train) = self.driverless_train(prefer) {
+        if let Some(train) = self.understaffed_train(role, prefer) {
             self.assign_crew(id, Some(train))?;
         }
         Ok(id)
     }
 
-    /// Donne aux trains `trains` qui n'ont pas de conducteur un conducteur de
-    /// la réserve, les plus compétents d'abord (ceux en formation en dernier).
+    /// Donne aux trains `trains` qui n'en ont pas un conducteur et un
+    /// contrôleur de la réserve, les plus compétents d'abord (ceux en
+    /// formation en dernier).
     pub(crate) fn staff_trains(&mut self, trains: &[u32]) {
+        for role in [CrewRole::Driver, CrewRole::Conductor] {
+            self.staff_trains_with(role, trains);
+        }
+    }
+
+    /// Pourvoit les postes vides de tous les trains avec la réserve : appelé
+    /// quand des équipiers se libèrent (train revendu, nouvelle sauvegarde).
+    pub(crate) fn staff_all_trains(&mut self) {
+        let ids: Vec<u32> = self.trains.iter().map(|t| t.id).collect();
+        self.staff_trains(&ids);
+    }
+
+    /// Pourvoit le poste `role` des trains `trains` avec la réserve de ce métier.
+    pub(crate) fn staff_trains_with(&mut self, role: CrewRole, trains: &[u32]) {
+        if role == CrewRole::Engineer {
+            return;
+        }
         let mut reserve: Vec<(bool, f64, u32)> = self
             .crew
             .iter()
-            .filter(|m| m.role == CrewRole::Driver && m.train.is_none())
+            .filter(|m| m.role == role && m.train.is_none())
             .map(|m| (self.in_training(m.id), -m.average(), m.id))
             .collect();
         reserve.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let mut reserve = reserve.into_iter().map(|(_, _, id)| id);
         for &train in trains {
-            if self.crew_on(train, CrewRole::Driver).is_some() {
+            if self.crew_on(train, role).is_some() {
                 continue;
             }
-            let Some(driver) = reserve.next() else { break };
-            let _ = self.assign_crew(driver, Some(train));
+            let Some(member) = reserve.next() else { break };
+            let _ = self.assign_crew(member, Some(train));
         }
     }
 
@@ -1093,6 +1119,44 @@ mod tests {
             .find(|c| c.role == CrewRole::Driver)
             .unwrap();
         assert!(world.hire_fee(&data, next) > 0.0);
+    }
+
+    #[test]
+    fn conductors_take_a_train_on_their_own_like_drivers() {
+        let (mut world, data) = setup();
+        world.money = 1e6;
+        // Le train d'essai a un conducteur, mais pas de contrôleur.
+        assert!(world.crew_on(1, CrewRole::Conductor).is_none());
+        let index = world
+            .candidates
+            .iter()
+            .position(|c| c.role == CrewRole::Conductor)
+            .unwrap();
+        let first = world.hire_crew(&data, index).unwrap();
+        assert_eq!(world.crew_member(first).unwrap().train, Some(1));
+        assert_ne!(world.trains[0].crew.conductor, [0.0; 3]);
+
+        // Le train est pourvu : le contrôleur suivant attend en réserve…
+        let index = world
+            .candidates
+            .iter()
+            .position(|c| c.role == CrewRole::Conductor)
+            .unwrap();
+        let second = world.hire_crew(&data, index).unwrap();
+        assert_eq!(world.crew_member(second).unwrap().train, None);
+
+        // … jusqu'à ce qu'une machine arrive : elle part avec un équipage complet.
+        world.research_done.insert("multitubular_boiler".into());
+        world.era = "steam".into();
+        let driver = member(&mut world, CrewRole::Driver, [0.4; 3]);
+        let new_train = world.buy_locomotive(&data, "rocket", LINE).unwrap();
+        assert_eq!(world.crew_member(second).unwrap().train, Some(new_train));
+        assert_eq!(world.crew_member(driver).unwrap().train, Some(new_train));
+
+        // Train revendu : son équipage reprend le poste vide d'un autre train.
+        world.assign_crew(first, None).unwrap();
+        world.sell_train(&data, new_train).unwrap();
+        assert_eq!(world.crew_member(second).unwrap().train, Some(1));
     }
 
     #[test]

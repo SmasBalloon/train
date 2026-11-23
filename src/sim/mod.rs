@@ -8,7 +8,7 @@ mod offline;
 mod tick;
 mod world;
 
-pub use actions::{ActionError, OrderOutcome, UnlockStatus};
+pub use actions::{ActionError, GoalProgress, OrderOutcome, PrestigeGoal, UnlockStatus};
 pub use crew::{CrewMember, CrewRole, Enrollment, TrainCrew, TrainingSession};
 pub use kinematics::Profile;
 pub use modifiers::{LineProps, Modifiers};

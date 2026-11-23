@@ -1102,23 +1102,29 @@ impl App {
                         );
                     }
                     let member = self.world.crew_member(id);
-                    let is_driver = member.is_some_and(|m| m.role == CrewRole::Driver);
+                    let role = member.map(|m| m.role);
                     let train = member
                         .and_then(|m| m.train)
                         .and_then(|t| self.world.train(t))
                         .map(|t| self.train_name(t));
-                    match train {
-                        Some(train) => self.push_log(
+                    match (train, role) {
+                        (Some(train), Some(CrewRole::Conductor)) => self.push_log(
+                            format!("{name} prend le service à bord de {train}"),
+                            LogKind::Good,
+                        ),
+                        (Some(train), _) => self.push_log(
                             format!("{name} prend les commandes de {train}"),
                             LogKind::Good,
                         ),
-                        None if is_driver => self.push_log(
-                            format!(
-                                "{name} attend en réserve : tous les trains ont déjà un conducteur"
+                        (None, Some(role @ (CrewRole::Driver | CrewRole::Conductor))) => self
+                            .push_log(
+                                format!(
+                                    "{name} attend en réserve : tous les trains ont déjà un {}",
+                                    role.name().to_lowercase()
+                                ),
+                                LogKind::Info,
                             ),
-                            LogKind::Info,
-                        ),
-                        None => {}
+                        (None, _) => {}
                     }
                 }
                 Err(e) => self.popup_msg = Some(e.to_string()),
@@ -1221,16 +1227,23 @@ impl App {
             }
             return;
         }
-        if self.world.prestige_gain(&self.data) == 0 {
+        if !self.world.prestige_ready(&self.data) {
             self.popup_msg = Some(crate::sim::ActionError::PrestigeNotReady.to_string());
             return;
         }
         if !confirm {
+            let gain = self.world.prestige_gain(&self.data);
+            let max = self.world.prestige_max(&self.data);
             self.popup = Popup::Company { sel, confirm: true };
-            self.popup_msg = Some(
-                "Tout repart de 1825 : réseau, flotte, recherches et argent. Entrée pour confirmer, Échap pour renoncer."
-                    .to_string(),
-            );
+            let missed = max.saturating_sub(gain);
+            let warning = if missed > 0 {
+                format!("{missed} point(s) encore à prendre")
+            } else {
+                "tous les objectifs atteints".to_string()
+            };
+            self.popup_msg = Some(format!(
+                "Tout repart de 1825 : +{gain} point(s) sur {max}, {warning}. Entrée pour confirmer, Échap pour renoncer."
+            ));
             return;
         }
         match self.world.nationalise(&self.data) {

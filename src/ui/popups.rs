@@ -1421,8 +1421,10 @@ fn draw_company(app: &App, buf: &mut Buffer, area: Rect, sel: usize) {
     let bonuses = &app.data.bonuses;
     let gain = app.world.prestige_gain(&app.data);
     let title = format!("Compagnie : {} points de prestige", prestige.points);
-    let [list, detail, foot] = panel(app, buf, area, &title, bonuses.len() + 1, (96, 26));
+    let [list, detail, foot] = panel(app, buf, area, &title, bonuses.len() + 1, (96, 30));
 
+    let ready = app.world.prestige_ready(&app.data);
+    let max = app.world.prestige_max(&app.data);
     let mut rows = vec![Line::from(vec![
         Span::styled(
             format!(
@@ -1437,12 +1439,12 @@ fn draw_company(app: &App, buf: &mut Buffer, area: Rect, sel: usize) {
             },
         ),
         Span::styled(
-            if gain > 0 {
-                format!("  +{gain} points")
+            if ready {
+                format!("  +{gain}/{max} points")
             } else {
                 "  pas encore possible".to_string()
             },
-            if gain > 0 { t.good } else { t.dim },
+            if ready { t.good } else { t.dim },
         ),
     ])];
     for (i, bonus) in bonuses.iter().enumerate() {
@@ -1476,7 +1478,6 @@ fn draw_company(app: &App, buf: &mut Buffer, area: Rect, sel: usize) {
 
     let mut lines = Vec::new();
     if sel == 0 {
-        let (done, total) = app.world.research_progress(&app.data);
         lines.push(Line::styled("Nationaliser la compagnie", t.title));
         lines.push(Line::styled(
             "L'État rachète ton réseau. Tu repars de 1825 avec une nouvelle compagnie : lignes, trains, recherches, personnel et argent sont remis à zéro. Les points de prestige et les bonus déjà acquis, eux, restent pour toujours.",
@@ -1484,11 +1485,39 @@ fn draw_company(app: &App, buf: &mut Buffer, area: Rect, sel: usize) {
         ));
         lines.push(Line::styled(
             format!(
-                "Possible une fois tout l'arbre de recherche terminé ({done}/{total}). Rapporte {} point(s) de prestige.",
-                app.data.balance.prestige_points
-            ),
-            t.dim,
+                "Chaque œuvre menée à son terme avant la nationalisation rapporte des points. Aujourd'hui : {gain} sur {max}.",
+                ),
+            t.text,
         ));
+        for g in app.world.prestige_goals(&app.data) {
+            let mark = if g.complete() {
+                app.glyphs.check
+            } else {
+                app.glyphs.dash
+            };
+            let style = if g.complete() { t.good } else { t.dim };
+            lines.push(Line::styled(
+                format!(
+                    "{mark} {:<36} {:>3}/{:<3} +{} point(s){}",
+                    g.goal.name(),
+                    g.done,
+                    g.total,
+                    g.points,
+                    if g.goal.required() {
+                        "  (obligatoire)"
+                    } else {
+                        ""
+                    }
+                ),
+                style,
+            ));
+        }
+        if !ready {
+            lines.push(Line::styled(
+                "L'arbre de recherche doit être terminé : sans lui, l'État ne rachète rien.",
+                t.warn,
+            ));
+        }
         lines.push(Line::styled(
             format!(
                 "Compagnies déjà nationalisées : {} {} points gagnés depuis toujours : {}",

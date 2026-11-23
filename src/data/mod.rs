@@ -84,7 +84,10 @@ pub struct Balance {
     pub idle_after_min: f64,
     /// Part des recettes conservée tant que le joueur est inactif.
     pub idle_revenue: f64,
+    /// Points rapportés par l'arbre de recherche terminé (objectif obligatoire).
     pub prestige_points: u32,
+    /// Points rapportés par chacun des autres objectifs de fin de partie.
+    pub prestige_goal_points: u32,
     pub wear_per_train_km: f64,
     pub wear_slow_threshold: f64,
     pub wear_min_speed_factor: f64,

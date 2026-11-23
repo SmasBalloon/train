@@ -293,6 +293,10 @@ pub struct World {
     /// Vrai tant que le joueur n'a pas choisi le pays de sa nouvelle compagnie.
     #[serde(default)]
     pub choosing_home: bool,
+    /// Modèles de locomotive possédés au moins une fois par cette compagnie :
+    /// la collection compte pour un objectif de nationalisation.
+    #[serde(default)]
+    pub locos_owned: BTreeSet<String>,
 }
 
 impl World {
@@ -341,6 +345,7 @@ impl World {
             next_training_id: 0,
             home: country_id.to_string(),
             choosing_home: false,
+            locos_owned: BTreeSet::new(),
         };
         world.reconcile(data);
         let line = world.start_line(data).to_string();
@@ -428,6 +433,12 @@ impl World {
             .retain(|id, stock| data.fuel(id).is_some() && stock.is_finite() && *stock >= 0.0);
         self.events_done.retain(|id| data.event(id).is_some());
         self.staff.retain(|id| data.staff(id).is_some());
+        // Collection de machines : les sauvegardes anciennes la retrouvent
+        // depuis la flotte en service.
+        for train in &self.trains {
+            self.locos_owned.insert(train.loco.clone());
+        }
+        self.locos_owned.retain(|id| data.locomotive(id).is_some());
         if !self.candidates_anchor.is_finite() || self.candidates_anchor > self.clock {
             self.candidates_anchor = 0.0;
         }
@@ -530,6 +541,8 @@ impl World {
             }
         }
         self.sync_crew();
+        // Conducteurs et contrôleurs en réserve : ils prennent les postes vides.
+        self.staff_all_trains();
         // Formations : on oublie les inscrits disparus.
         let ids: BTreeSet<u32> = self.crew.iter().map(|m| m.id).collect();
         for t in &mut self.trainings {
@@ -557,6 +570,7 @@ impl World {
     pub(crate) fn spawn_train(&mut self, loco: &str, line: &str) -> u32 {
         let id = self.next_train_id;
         self.next_train_id += 1;
+        self.locos_owned.insert(loco.to_string());
         self.trains.push(Train {
             id,
             loco: loco.to_string(),

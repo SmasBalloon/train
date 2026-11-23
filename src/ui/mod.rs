@@ -659,24 +659,29 @@ mod tests {
         app.world.money = 5000.0;
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.world.crew.len(), 2);
+        // Le contrôleur recruté prend lui aussi d'office le train qui n'en avait pas.
         assert_eq!(
-            app.world.crew[1].train, None,
-            "seuls les conducteurs s'affectent seuls"
+            app.world.crew[1].train,
+            Some(1),
+            "conducteurs comme contrôleurs s'affectent seuls"
         );
+        assert_ne!(app.world.trains[0].crew.conductor, [0.0; 3]);
 
-        // Onglet des employés : Entrée affecte au train sélectionné, une seconde fois renvoie en réserve.
+        // Onglet des employés : Entrée renvoie en réserve, une seconde fois réaffecte.
         press(&mut app, KeyCode::Tab);
         let text = screen(&mut app, 130, 44);
         assert!(
-            text.contains("Employés 2") && text.contains("en réserve") && text.contains(&driver),
+            text.contains("Employés 2")
+                && text.contains(&driver)
+                && text.contains("Locomotion n°1 #1"),
             "{text}"
         );
         press(&mut app, KeyCode::Down);
         press(&mut app, KeyCode::Enter);
-        assert!(app.world.crew.iter().all(|m| m.train == Some(1)));
-        assert!(screen(&mut app, 130, 44).contains("Locomotion n°1 #1"));
-        press(&mut app, KeyCode::Enter);
         assert_eq!(app.world.crew[1].train, None);
+        assert!(screen(&mut app, 130, 44).contains("en réserve"));
+        press(&mut app, KeyCode::Enter);
+        assert!(app.world.crew.iter().all(|m| m.train == Some(1)));
 
         // Licencier, puis vérifier le rappel de l'équipage sur la carte.
         press(&mut app, KeyCode::Char('x'));
@@ -783,10 +788,25 @@ mod tests {
         app.world.research_done.extend(ids);
         app.world.money = 77_777.0;
         app.world.prestige.points = 2;
-        assert!(screen(&mut app, 130, 44).contains("+1 points"));
+        // Seul l'arbre de recherche est fait : 1 point sur les 5 possibles, et
+        // la liste des objectifs montre ce qu'il reste à mener à son terme.
+        let max = app.world.prestige_max(&app.data);
+        assert_eq!((app.world.prestige_gain(&app.data), max), (1, 5));
+        let text = screen(&mut app, 130, 44);
+        assert!(
+            text.contains("+1/5 points")
+                && text.contains("Réseau entièrement amélioré")
+                && text.contains("Collection complète de machines")
+                && text.contains("(obligatoire)"),
+            "{text}"
+        );
         // Première validation : on demande confirmation ; une autre touche annule.
         press(&mut app, KeyCode::Enter);
-        assert!(screen(&mut app, 130, 44).contains("Entrée pour confirmer"));
+        let text = screen(&mut app, 130, 44);
+        assert!(
+            text.contains("Entrée pour confirmer") && text.contains("4 point(s) encore à prendre"),
+            "{text}"
+        );
         press(&mut app, KeyCode::Down);
         assert_eq!(app.world.era, "steam");
         assert_eq!(
