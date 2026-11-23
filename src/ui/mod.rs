@@ -1372,6 +1372,62 @@ mod tests {
     }
 
     #[test]
+    fn a_applies_the_setting_to_every_line() {
+        let mut app = app(false, ColorMode::Color);
+        app.world.money = 1e9;
+        // Une deuxième ligne construite, pour avoir du réseau à aligner.
+        app.world
+            .build_line(&app.data.clone(), "darlington_york")
+            .unwrap();
+        press(&mut app, KeyCode::Char('t'));
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Right);
+        let text = screen(&mut app, 120, 40);
+        assert!(
+            text.contains("1 ligne(s) en service sur 2 à ce réglage")
+                && text.contains("a : tout le réseau"),
+            "{text}"
+        );
+
+        // « a » passe le prix des billets sur toutes les lignes, projets compris.
+        press(&mut app, KeyCode::Char('a'));
+        assert!(
+            app.world
+                .lines
+                .values()
+                .all(|l| (l.fare_level - 1.2).abs() < 1e-9),
+            "{:?}",
+            app.world
+                .lines
+                .iter()
+                .map(|(id, l)| (id.clone(), l.fare_level))
+                .collect::<Vec<_>>()
+        );
+        let text = screen(&mut app, 120, 40);
+        assert!(
+            text.contains("Tout le réseau est à ce réglage (2 ligne(s) en service)")
+                && text.contains("appliqué à tout le réseau (2 lignes en service)"),
+            "{text}"
+        );
+
+        // Le second réglage s'applique de la même façon, sans toucher au premier.
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Left);
+        press(&mut app, KeyCode::Char('a'));
+        assert!(
+            app.world
+                .lines
+                .values()
+                .all(|l| l.dwell_min == 15.0 && (l.fare_level - 1.2).abs() < 1e-9)
+        );
+        assert_eq!(
+            app.popup,
+            app::Popup::Manage { sel: 1 },
+            "la fenêtre reste ouverte"
+        );
+    }
+
+    #[test]
     fn welcome_back_summarises_the_absence() {
         let mut app = app(false, ColorMode::Color);
         app.world.research_done.insert("hand_signals".into());

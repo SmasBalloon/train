@@ -1576,6 +1576,39 @@ impl App {
         };
     }
 
+    /// Applique le réglage choisi dans la fenêtre des tarifs à tout le réseau.
+    fn apply_to_network(&mut self, sel: usize) {
+        let line = self.line_id().to_string();
+        let Some(state) = self.world.lines.get(&line) else {
+            return;
+        };
+        let (fare, dwell) = (state.fare_level, state.dwell_min);
+        let outcome = if sel == 0 {
+            self.world
+                .set_fare_level_everywhere(&self.data, fare)
+                .map(|(level, lines)| {
+                    (format!("Prix des billets x{} ", format::dec1(level)), lines)
+                })
+        } else {
+            self.world
+                .set_dwell_everywhere(&self.data, dwell)
+                .map(|(minutes, lines)| (format!("Arrêt en gare {} min ", minutes as u32), lines))
+        };
+        match outcome {
+            Ok((what, lines)) => {
+                self.popup_msg = None;
+                self.push_log(
+                    format!(
+                        "{what}: appliqué à tout le réseau ({lines} ligne{} en service)",
+                        if lines > 1 { "s" } else { "" }
+                    ),
+                    LogKind::Good,
+                );
+            }
+            Err(e) => self.popup_msg = Some(e.to_string()),
+        }
+    }
+
     // ----- Entrées -----
 
     /// Passe la partie en inactif après un long moment sans action du joueur
@@ -1680,6 +1713,7 @@ impl App {
                 }
             }
             Popup::Manage { sel } => match code {
+                KeyCode::Char('a') => self.apply_to_network(sel),
                 _ if closes || code == KeyCode::Enter || code == KeyCode::Char('t') => {
                     self.popup = Popup::None
                 }

@@ -87,6 +87,7 @@ jusqu'à la prochaine action.
 | `/`                       | dans une fenêtre à liste : filtrer par nom (Échap efface) |
 | `c`                       | combustibles : stocks et cours du jour                    |
 | `t`                       | tarifs et horaires, satisfaction des clientèles           |
+| `a` (dans `t` ou `u`)     | appliquer le réglage choisi, ou tout poser, sur le réseau |
 | `g`                       | services : automatiser réparations, achats, horaires      |
 | `o`                       | compagnie : nationaliser, bonus permanents                |
 | `m`                       | remettre la voie à neuf                                   |
@@ -144,6 +145,17 @@ Dans la fenêtre des formations (`i`, ou `f` depuis les équipages) :
 
 Les inscrits sont absents pendant la session : un conducteur en formation
 laisse son train à quai.
+
+### Tarifs et horaires
+
+`t` règle, sur la **ligne courante**, le prix des billets (de -50 % à +100 %)
+et l'arrêt prévu en gare, avec la satisfaction de chaque clientèle en face.
+
+`a` **applique le réglage choisi à tout le réseau** : toutes les lignes
+construites prennent la valeur de la ligne courante, et les lignes encore en
+projet aussi, pour qu'une ligne ouverte plus tard démarre au tarif de la
+maison. La fenêtre indique combien de lignes en service sont déjà à ce
+réglage, pour savoir s'il reste du réseau à aligner.
 
 ### Flotte
 

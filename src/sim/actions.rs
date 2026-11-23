@@ -689,6 +689,49 @@ impl World {
         Ok(state.dwell_min)
     }
 
+    /// Applique un prix des billets à toutes les lignes, projets compris :
+    /// une ligne construite plus tard garde le tarif du réseau. Renvoie la
+    /// valeur retenue et le nombre de lignes construites touchées.
+    pub fn set_fare_level_everywhere(
+        &mut self,
+        data: &GameData,
+        level: f64,
+    ) -> Result<(f64, usize), ActionError> {
+        self.set_everywhere(level, |world, line| world.set_fare_level(data, line, level))
+    }
+
+    /// Applique un arrêt en gare à toutes les lignes, projets compris.
+    /// Renvoie la valeur retenue et le nombre de lignes construites touchées.
+    pub fn set_dwell_everywhere(
+        &mut self,
+        data: &GameData,
+        minutes: f64,
+    ) -> Result<(f64, usize), ActionError> {
+        self.set_everywhere(minutes, |world, line| world.set_dwell(data, line, minutes))
+    }
+
+    /// Passe un réglage sur chaque ligne connue ; compte celles qui sont
+    /// construites, les seules que le joueur voit changer tout de suite.
+    fn set_everywhere(
+        &mut self,
+        value: f64,
+        mut apply: impl FnMut(&mut World, &str) -> Result<f64, ActionError>,
+    ) -> Result<(f64, usize), ActionError> {
+        let ids: Vec<String> = self.lines.keys().cloned().collect();
+        if ids.is_empty() {
+            return Err(ActionError::UnknownLine);
+        }
+        let mut kept = value;
+        let mut built = 0;
+        for id in ids {
+            kept = apply(self, &id)?;
+            if self.is_built(&id) {
+                built += 1;
+            }
+        }
+        Ok((kept, built))
+    }
+
     /// Ce qui empêche de lancer cette recherche, argent mis à part.
     pub fn research_blocker(&self, data: &GameData, research: &Research) -> Option<ActionError> {
         if self.research_done.contains(&research.id) {
@@ -1635,6 +1678,42 @@ mod tests {
             Err(ActionError::UnknownLine)
         );
         assert_eq!(world.lines[LINE].dwell_min, 120.0);
+    }
+
+    #[test]
+    fn a_setting_can_be_applied_to_the_whole_network() {
+        let (mut world, data) = setup();
+        world.money = 1e9;
+        world.build_line(&data, "darlington_york").unwrap();
+        // Un réglage posé sur une seule ligne ne touche pas les autres.
+        world.set_fare_level(&data, LINE, 1.4).unwrap();
+        assert_eq!(world.lines["darlington_york"].fare_level, 1.0);
+
+        // Appliqué au réseau, il passe partout, projets compris, et le compte
+        // ne retient que les lignes en service.
+        let built = world.lines.values().filter(|l| l.built).count();
+        assert_eq!(
+            world.set_fare_level_everywhere(&data, 1.4),
+            Ok((1.4, built))
+        );
+        assert!(world.lines.values().all(|l| l.fare_level == 1.4));
+        assert!(
+            world.lines.values().any(|l| !l.built),
+            "il reste des projets, qui gardent eux aussi le tarif du réseau"
+        );
+
+        // Les bornes et l'arrondi valent aussi pour le réseau entier.
+        assert_eq!(
+            world.set_fare_level_everywhere(&data, 9.0),
+            Ok((2.0, built))
+        );
+        assert_eq!(world.set_dwell_everywhere(&data, 12.4), Ok((12.0, built)));
+        assert!(
+            world
+                .lines
+                .values()
+                .all(|l| l.dwell_min == 12.0 && l.fare_level == 2.0)
+        );
     }
 
     #[test]

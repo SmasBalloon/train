@@ -2466,8 +2466,29 @@ fn draw_manage(app: &App, buf: &mut Buffer, area: Rect, sel: usize) {
     } else {
         dwell_note.to_string()
     };
+    // Combien de lignes en service ont déjà ce réglage : « a » aligne les autres.
+    let built = app.world.lines.values().filter(|l| l.built).count();
+    let same = app
+        .world
+        .lines
+        .values()
+        .filter(|l| {
+            l.built
+                && if sel == 0 {
+                    (l.fare_level - state.fare_level).abs() < 1e-9
+                } else {
+                    (l.dwell_min - state.dwell_min).abs() < 1e-9
+                }
+        })
+        .count();
+    let spread = if same >= built {
+        format!("Tout le réseau est à ce réglage ({built} ligne(s) en service).")
+    } else {
+        format!("{same} ligne(s) en service sur {built} à ce réglage : « a » l'applique à toutes.",)
+    };
     let mut table = vec![
         Line::styled(note, t.text),
+        Line::styled(spread, if same >= built { t.dim } else { t.warn }),
         Line::raw(""),
         Line::styled(
             format!(
@@ -2530,7 +2551,7 @@ fn draw_manage(app: &App, buf: &mut Buffer, area: Rect, sel: usize) {
         app,
         buf,
         foot,
-        "gauche/droite : régler    haut/bas : choisir    Échap : fermer",
+        "gauche/droite : régler    a : tout le réseau    haut/bas : choisir    Échap : fermer",
     );
 }
 
