@@ -1014,6 +1014,70 @@ mod tests {
     }
 
     #[test]
+    fn finished_research_goes_to_the_bottom_of_the_list() {
+        let mut app = app(false, ColorMode::Color);
+        let order = |app: &App| -> Vec<String> {
+            app.research_items(None)
+                .iter()
+                .map(|r| r.id.clone())
+                .collect()
+        };
+        // Rien de terminé : l'ordre des époques, les signaleurs en tête.
+        let before = order(&app);
+        assert_eq!(before.first().map(String::as_str), Some("hand_signals"));
+
+        // Les deux premières recherches terminées passent en bas, sans changer
+        // l'ordre de tout ce qui reste à faire.
+        app.world
+            .research_done
+            .extend(["hand_signals", "wrought_iron_rails"].map(String::from));
+        let after = order(&app);
+        let total = after.len();
+        assert_eq!(&after[total - 2..], &["hand_signals", "wrought_iron_rails"]);
+        let pending: Vec<&String> = before
+            .iter()
+            .filter(|id| !app.world.research_done.contains(*id))
+            .collect();
+        assert_eq!(after[..total - 2].iter().collect::<Vec<_>>(), pending);
+
+        // À l'écran : la liste commence par ce qui reste à faire, et la
+        // première ligne n'est plus une recherche acquise.
+        press(&mut app, KeyCode::Char('r'));
+        let text = screen(&mut app, 160, 44);
+        let row = |needle: &str| text.lines().position(|l| l.contains(needle));
+        assert!(
+            row("Signaleurs de voie").is_none(),
+            "les recherches terminées sont repoussées hors du haut de la liste :\n{text}"
+        );
+        assert_eq!(
+            app.popup,
+            app::Popup::Research {
+                sel: 0,
+                branch: None
+            }
+        );
+        assert_eq!(
+            app.research_items(None)[0].id,
+            after[0],
+            "le curseur s'ouvre sur une recherche à faire"
+        );
+
+        // L'onglet d'une branche garde la même règle.
+        let traction = app.research_items(Some(crate::data::Branch::Traction));
+        let done_from = traction
+            .iter()
+            .position(|r| app.world.research_done.contains(&r.id));
+        if let Some(i) = done_from {
+            assert!(
+                traction[i..]
+                    .iter()
+                    .all(|r| app.world.research_done.contains(&r.id)),
+                "une fois les terminées commencées, plus rien d'autre après"
+            );
+        }
+    }
+
+    #[test]
     fn research_list_filters_by_branch_and_scrolls() {
         let mut app = app(false, ColorMode::Color);
         press(&mut app, KeyCode::Char('r'));

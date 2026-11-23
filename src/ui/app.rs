@@ -295,7 +295,10 @@ impl App {
         }
     }
 
-    /// Recherches listées dans l'arbre : par époque, puis dans l'ordre des données.
+    /// Recherches listées dans l'arbre : ce qui reste à faire d'abord, les
+    /// recherches terminées rassemblées en bas de la liste pour ne pas avoir à
+    /// les faire défiler. Dans chaque groupe, par époque puis dans l'ordre des
+    /// données.
     pub fn research_items(&self, branch: Option<Branch>) -> Vec<&Research> {
         let mut items: Vec<&Research> = self
             .data
@@ -303,7 +306,12 @@ impl App {
             .iter()
             .filter(|r| branch.is_none_or(|b| r.branch == b))
             .collect();
-        items.sort_by_key(|r| self.data.era_index(&r.era).unwrap_or(usize::MAX));
+        items.sort_by_key(|r| {
+            (
+                self.world.research_done.contains(&r.id),
+                self.data.era_index(&r.era).unwrap_or(usize::MAX),
+            )
+        });
         items
     }
 

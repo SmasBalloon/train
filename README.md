@@ -80,7 +80,7 @@ jusqu'à la prochaine action.
 | `v`                       | flotte : revendre, remplacer une machine                  |
 | `s`                       | équipages : recruter, affecter au train sélectionné       |
 | `i`                       | formations : programmer une session, inscrire des équipiers |
-| `r`                       | bureau d'études : liste des recherches                    |
+| `r`                       | bureau d'études : les recherches faites sont groupées en bas |
 | `n`                       | réseau : concessions, lignes à construire                 |
 | `e`                       | époques : conditions pour passer à la suivante            |
 | `u`                       | améliorations du réseau entier (rails, caténaire…)       |
